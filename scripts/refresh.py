@@ -14,6 +14,13 @@ ROOT=Path(__file__).resolve().parents[1]
 OUTPUT=ROOT/'public'
 FEED_ORIGIN='https://rss.pallada-n.ru'
 
+EDITORIAL_POLICY = {'version': 1, 'default': 'exclude_pending_full_text_review', 'criteria': 'Large industrial project; integrated engineering system, interfaces, commissioning and operational result. No isolated component, cosmetic repair, domestic/sauna/pool topic. Title keywords are insufficient.', 'approvedSources': ['https://pallada-n.ru/tpost/gazosnabzhenie-lentochnoy-sushilki-osadka-sochi', 'https://pallada-n.ru/tpost/gazosnabzhenie-psevdoozhizhennaya-sushka-sirius', 'https://pallada-n.ru/tpost/ventilyaciya-suhogo-uchastka-akkumulyatorov-sirius'], 'reviewedAt': '2026-11-27', 'reason': 'Reviewed full text: integrated process gas networks for drying lines and complete dry-room ventilation for battery production.'}
+
+def editorial_filter(articles):
+    approved = set(EDITORIAL_POLICY['approvedSources'])
+    return [a for a in articles if a.get('url', a.get('source', '')) in approved]
+
+
 def preserve_previous_media(output, fetcher=rss.fetch):
     """Retain one previous feed's media while readers may cache its XML."""
     try:
@@ -66,7 +73,16 @@ def main():
                 assert check.format=='JPEG' and check.size==image.size
             overrides[url]=FEED_ORIGIN+'/dzen-media/'+name
     xml,report=rss.build_feed(articles,ledger,20,overrides)
-    assert len(report['items'])==20 and not excluded.intersection(x['source'] for x in report['items'])
+    approved = set(EDITORIAL_POLICY['approvedSources'])
+    tree = ET.fromstring(xml)
+    channel = tree.find('channel')
+    for item in list(channel.findall('item')):
+        if item.findtext('link') not in approved:
+            channel.remove(item)
+    xml = ET.tostring(tree, encoding='utf-8', xml_declaration=True)
+    report['items'] = [row for row in report['items'] if row['source'] in approved]
+    assert len(report['items'])==len(editorial_filter(articles)) and not excluded.intersection(x['source'] for x in report['items'])
+    assert all(x['source'] in EDITORIAL_POLICY['approvedSources'] for x in report['items'])
     previous_media=preserve_previous_media(OUTPUT)
     (OUTPUT/'dzen-rss.xml').write_bytes(xml)
     (OUTPUT/'CNAME').write_text('rss.pallada-n.ru\n')
