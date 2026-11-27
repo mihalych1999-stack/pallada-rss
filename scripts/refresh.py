@@ -52,7 +52,29 @@ def main():
     ledger={'articles': [{'source': 'https://pallada-n.ru/novosti/pozharotushenie-stellazhnogo-sklada-esfr-adler', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/monolitnyy-ochistnoy-korpus-kruglye-steny-sirius', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/elektrosnabzhenie-rassadnogo-kompleksa-upravlyaemaya-dosvetka-sochi', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/hammam-gostinichnogo-kompleksa-paroizolyacionnyy-kontur-khosta', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/vodosnabzhenie-pishchevogo-predpriyatiya-ultrafiltraciya-adler', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/krovlya-obshchestvennogo-korpusa-kontrol-vlazhnosti-sirius', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/sauna-turisticheskogo-kompleksa-sbornaya-naruzhnaya-kabina-dagomys', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/gazofikaciya-fondohranilishcha-parouvlazhnenie-sirius', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/basseyn-spa-optovolokonnaya-podsvetka-dagomys', 'status': 'published'}, {'source': 'https://pallada-n.ru/novosti/vodootvedenie-laboratorii-neytralizaciya-stokov-sochi', 'status': 'published'}]}
     excluded=rss.published_exclusions(ledger)
     assert len(excluded)==10
-    articles,_=rss.live_articles(20,ledger)
+    try:
+        articles,_=rss.live_articles(20,ledger)
+    except urllib.error.HTTPError as error:
+        if error.code != 403:
+            raise
+        # Keep serving only reviewed, already hosted articles if source denies reads.
+        # This is cached output, never a claim of a fresh source refresh.
+        tree = ET.fromstring(rss.fetch(FEED_ORIGIN+'/dzen-rss.xml'))
+        channel = tree.find('channel')
+        approved = set(EDITORIAL_POLICY['approvedSources'])
+        for item in list(channel.findall('item')):
+            if item.findtext('link') not in approved:
+                channel.remove(item)
+        OUTPUT.mkdir(exist_ok=True)
+        (OUTPUT/'dzen-media').mkdir(exist_ok=True)
+        preserve_previous_media(OUTPUT)
+        (OUTPUT/'dzen-rss.xml').write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
+        (OUTPUT/'CNAME').write_text('rss.pallada-n.ru\n')
+        (OUTPUT/'.nojekyll').touch()
+        (OUTPUT/'robots.txt').write_text('User-agent: *\nAllow: /\n')
+        (OUTPUT/'index.html').write_text('<!doctype html><title>Pallada RSS</title><a href="dzen-rss.xml">RSS</a>')
+        print(json.dumps({'items':len(channel.findall('item')), 'sourceRefresh':'blocked_http403', 'delivery':'filtered_previous_feed', 'mode':'native-draft'}))
+        return
     overrides={}
     OUTPUT.mkdir(exist_ok=True)
     media=OUTPUT/'dzen-media'
