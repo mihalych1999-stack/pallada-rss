@@ -16,6 +16,14 @@ FEED_ORIGIN='https://rss.pallada-n.ru'
 
 EDITORIAL_POLICY = {"version":1,"default":"exclude_pending_full_text_review","criteria":"Large industrial project; integrated engineering system, interfaces, commissioning and operational result. No isolated component, cosmetic repair, domestic/sauna/pool topic. Title keywords are insufficient.","approvedSources":["https://pallada-n.ru/tpost/gazosnabzhenie-lentochnoy-sushilki-osadka-sochi","https://pallada-n.ru/tpost/gazosnabzhenie-psevdoozhizhennaya-sushka-sirius","https://pallada-n.ru/tpost/ventilyaciya-suhogo-uchastka-akkumulyatorov-sirius","https://pallada-n.ru/tpost/gaz-kotelnaya-avtoklavnyy-gazobeton-adler","https://pallada-n.ru/tpost/elektrosnabzhenie-promkorpusa-obshchaya-dc-set-adler","https://pallada-n.ru/tpost/ventilyaciya-zernopererabotki-vzryvnaya-razvyazka-sirius","https://pallada-n.ru/tpost/svarochnyy-ceh-centralnaya-vytyazhka-sochi","https://pallada-n.ru/tpost/gaz-tekstilnogo-proizvodstva-sushilno-shirilnaya-mashina-sirius","https://pallada-n.ru/tpost/ventilyaciya-ozonatornoy-vodopodgotovki-dagomys","https://pallada-n.ru/tpost/elektrosnabzhenie-proizvodstva-podavlenie-flikera-sirius","https://pallada-n.ru/tpost/gaz-liteynogo-proizvodstva-regeneraciya-peska-sochi","https://pallada-n.ru/tpost/ventilyaciya-motornogo-ispytatelnogo-korpusa-adler","https://pallada-n.ru/tpost/elektrosnabzhenie-steklovarennogo-kompleksa-sochi"],"reviewedAt":"2026-11-28","reason":"Reviewed full text: integrated process gas networks for drying lines and complete dry-room ventilation for battery production; full boiler gas network for AAC production including load profile, protections, commissioning and handover. Full-text reviewed industrial DC distribution across production machines: input, energy flows, branch protections, installation, commissioning and operational handover. Full-text reviewed grain-production aspiration: coordinated pickups, dust collection and explosion-isolation interfaces, installation, airflow commissioning and operational handover; not an isolated valve. Full-text reviewed integrated welding extraction for manual and robot stations, industrial textile stenter gas network, and ozone-production room normal/emergency ventilation with protection interfaces, installation, commissioning and operational handover. Full-text reviewed industrial dynamic flicker compensation, thermal sand-reclamation gas supply, engine test-building ventilation and glass electrode-boosting electrical supply: integrated system interfaces, installation, commissioning and operational handover."}
 
+def enable_direct_publication(channel):
+    """Owner authorization 2026-11-28: publish reviewed RSS items without draft staging."""
+    for item in channel.findall('item'):
+        for category in list(item.findall('category')):
+            if category.text == 'native-draft':
+                item.remove(category)
+
+
 def editorial_filter(articles):
     approved = set(EDITORIAL_POLICY['approvedSources'])
     return [a for a in articles if a.get('url', a.get('source', '')) in approved]
@@ -65,6 +73,7 @@ def main():
         for item in list(channel.findall('item')):
             if item.findtext('link') not in approved:
                 channel.remove(item)
+        enable_direct_publication(channel)
         OUTPUT.mkdir(exist_ok=True)
         (OUTPUT/'dzen-media').mkdir(exist_ok=True)
         preserve_previous_media(OUTPUT)
@@ -73,7 +82,7 @@ def main():
         (OUTPUT/'.nojekyll').touch()
         (OUTPUT/'robots.txt').write_text('User-agent: *\nAllow: /\n')
         (OUTPUT/'index.html').write_text('<!doctype html><title>Pallada RSS</title><a href="dzen-rss.xml">RSS</a>')
-        print(json.dumps({'items':len(channel.findall('item')), 'sourceRefresh':'blocked_http403', 'delivery':'filtered_previous_feed', 'mode':'native-draft'}))
+        print(json.dumps({'items':len(channel.findall('item')), 'sourceRefresh':'blocked_http403', 'delivery':'filtered_previous_feed', 'mode':'direct-publication'}))
         return
     overrides={}
     OUTPUT.mkdir(exist_ok=True)
@@ -101,6 +110,7 @@ def main():
     for item in list(channel.findall('item')):
         if item.findtext('link') not in approved:
             channel.remove(item)
+    enable_direct_publication(channel)
     xml = ET.tostring(tree, encoding='utf-8', xml_declaration=True)
     report['items'] = [row for row in report['items'] if row['source'] in approved]
     assert len(report['items'])==len(editorial_filter(articles)) and not excluded.intersection(x['source'] for x in report['items'])
@@ -111,6 +121,6 @@ def main():
     (OUTPUT/'.nojekyll').touch()
     (OUTPUT/'robots.txt').write_text('User-agent: *\nAllow: /\n')
     (OUTPUT/'index.html').write_text('<!doctype html><meta charset="utf-8"><title>Паллада RSS</title><a href="dzen-rss.xml">RSS Паллады</a>')
-    print(json.dumps({'items':len(report['items']),'initialManualExcluded':len(excluded),'images':len(overrides),'previousMediaRetained':previous_media,'mode':'native-draft','sha256':hashlib.sha256(xml).hexdigest()}))
+    print(json.dumps({'items':len(report['items']),'initialManualExcluded':len(excluded),'images':len(overrides),'previousMediaRetained':previous_media,'mode':'direct-publication','sha256':hashlib.sha256(xml).hexdigest()}))
 
 if __name__=='__main__':main()
