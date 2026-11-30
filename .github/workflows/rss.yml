@@ -29,6 +29,8 @@ jobs:
         with:
           path: public
           name: pallada-rss-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Allow Pages artifact metadata to propagate
+        run: sleep 30
       - uses: actions/deploy-pages@v4
         id: deployment
         with:
